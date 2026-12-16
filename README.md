@@ -15,13 +15,13 @@ use Ava239\Validator\Validator;
 $v = new \Ava239\Validator\Validator();
 
 // strings
-$schema = $v->required()->string();
+$schema = $v->string()->required();
 
 $schema->isValid('what does the fox say'); // true
 $schema->isValid(''); // false
 
 // numbers
-$schema = $v->required()->number()->positive();
+$schema = $v->number()->required()->positive();
 
 $schema->isValid(-10); // false
 $schema->isValid(10); // true
@@ -55,7 +55,7 @@ This will return factory object. It`s basic for your later usage and only one in
 It can produce concrete validator instances which implement ```ValidatorBase``` interface and supposed to validate single variable of defined type.  
 Types implemented at this moment:
 - **string** (created by ```string()``` method)
-- **number** (created by ```number()``` method)
+- **number** (created by ```number()``` method), integers only: floats and numeric strings are rejected
 - **array** (created by ```array()``` method)
 
 This object also responsible for adding custom validators to concrete validation objects created by it.   
@@ -77,7 +77,15 @@ You call ```test()``` function on concrete validator with such params:
 - validator name
 - any number of additional params *(optional)*
 
+Custom validator can receive ```null```, even if ```required()``` is used (later validations still run after it fails). So your function should handle it:
+```php
+$fn = fn($value, $start) => $value !== null && str_starts_with($value, $start);
+```
+
 ## List of included validators by data type
+Every added validation is applied, including repeated ones: ```contains('a')->contains('b')``` requires both substrings.  
+As of version *1.4.0* calling a validation again does not replace the earlier call, so it can't be used to loosen a rule: ```minLength(5)->minLength(3)``` still requires 5 characters. Before *1.4.0* the last call won.
+
 ### String
 - ```contains($substring)``` - tests if string contains **$substring**
 - ```minLength($length)``` - tests if string length is at least **$length**
@@ -88,7 +96,7 @@ You call ```test()``` function on concrete validator with such params:
 - ```range($min, $max)``` - tests if number is between **$min** and **$max**
 - ```required()``` - tests if value is a number (without this null is also valid value)
 ### Array
-- ```sizeof($length)``` - tests if array contains at least **$length** elements
+- ```sizeof($length)``` - tests if array contains at least **$length** elements (null is skipped, use ```required()``` to reject it)
 - ```required()``` - tests if value is an array (without this null is also valid value)
 - ```shape($shape)``` - tests if array is described by a **$shape**, where **$shape** is associative array where values are validator objects created by a ```factory object```.  
 This method returns true only if every sub-validator is valid.  
@@ -137,7 +145,7 @@ If error occurs message will be parsed to **"test msg test name"**
 ### Error array structure
 It is flat associative array (no matter how much nesting you used) ```key => message```.  
 Keys have such structure:
-- validation name for any basic validation
+- validation name for any basic validation (if the same validation is added several times and fails more than once, only the last message is kept)
 - ```_``` for shape validation
 - nested keys represented by dot notation.  
 Keys for example above:

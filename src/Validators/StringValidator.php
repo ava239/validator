@@ -20,7 +20,7 @@ class StringValidator extends ValidatorBase implements ValidatorInterface
     public function contains(string $text, string $message = null): StringValidator
     {
         $this->addValidator(function ($data) use ($text) {
-            return str_contains($data, $text);
+            return str_contains($data ?? '', $text);
         }, 'contains', $message);
         return $this;
     }

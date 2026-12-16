@@ -11,9 +11,9 @@ class ValidatorBase implements ValidatorInterface
     protected $parent;
     /** @var string|null $fieldName */
     protected $fieldName = null;
-    /** @var array $validators */
+    /** @var list<array{string, Closure, string|null, bool}> $validators */
     public $validators = [];
-    /** @var string[] $errors */
+    /** @var array<string|null> $errors */
     protected $errors = [];
     /** @var string $type */
     public $type;
@@ -28,13 +28,13 @@ class ValidatorBase implements ValidatorInterface
 
     public function addValidator(Closure $validator, string $name, string $message = null, bool $isFinal = false): void
     {
-        $this->validators = array_merge($this->validators, [$name => [$validator, $message, $isFinal]]);
+        $this->validators[] = [$name, $validator, $message, $isFinal];
     }
 
     /**
      * @param  string  $name
      * @param  mixed  ...$params
-     * @return ValidatorInterface
+     * @return static
      */
     public function test(string $name, ...$params): ValidatorInterface
     {
@@ -52,16 +52,16 @@ class ValidatorBase implements ValidatorInterface
     {
         $this->errors = [];
         [$this->valid] = array_reduce(
-            array_keys($this->validators),
-            function (array $acc, string $key) use ($data) {
+            $this->validators,
+            function (array $acc, array $rule) use ($data) {
                 [$valid, $final] = $acc;
                 if ($final) {
                     return $acc;
                 }
-                [$fn, $message, $isFinal] = $this->validators[$key];
+                [$key, $fn, $message, $isFinal] = $rule;
                 $result = $fn($data, $this->errors);
                 if (!$result) {
-                    $this->errors = array_merge($this->errors, [$key => $message]);
+                    $this->errors[$key] = $message ?? $this->errors[$key] ?? null;
                     if ($isFinal) {
                         $final = true;
                     }
@@ -90,7 +90,7 @@ class ValidatorBase implements ValidatorInterface
             if (!is_string($element)) {
                 return $element;
             }
-            return preg_replace('~{{name}}~', $this->fieldName ?? '', $element);
+            return str_replace('{{name}}', $this->fieldName ?? '', $element);
         }, $errors);
     }
 

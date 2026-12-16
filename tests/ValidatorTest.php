@@ -248,4 +248,86 @@ class ValidatorTest extends TestCase
 
         $this->assertEquals($expected, $schema->validate($data)->getErrors());
     }
+
+    public function testRepeatedRulesAreAllApplied(): void
+    {
+        $v = new Validator();
+
+        $schema = $v->string()->contains('a', 'no a')->contains('b');
+        $this->assertTrue($schema->isValid('ab'));
+        $this->assertFalse($schema->isValid('a'));
+        $this->assertFalse($schema->isValid('b'));
+        $this->assertEquals(['contains' => 'no a'], $schema->validate('x')->getErrors());
+
+        $v->addValidator('string', 'has', fn($value, $text) => str_contains($value, $text));
+        $this->assertFalse($v->string()->test('has', 'a')->test('has', 'b')->isValid('b'));
+    }
+
+    public function testRepeatedShapesAreAllApplied(): void
+    {
+        $v = new Validator();
+        $schema = $v->array()
+            ->shape(['a' => $v->number()->required('need a')], 'first')
+            ->shape(['b' => $v->number()->required('need b')]);
+
+        $this->assertTrue($schema->isValid(['a' => 1, 'b' => 1]));
+        $this->assertFalse($schema->isValid(['b' => 1]));
+        $this->assertEquals(
+            ['_' => 'first', 'a.required' => 'need a', 'b.required' => 'need b'],
+            $schema->validate([])->getErrors()
+        );
+    }
+
+    public function testCustomRuleDoesNotReplaceTypeCheck(): void
+    {
+        $v = new Validator();
+        $v->addValidator('string', 'valid', fn($value) => true);
+
+        $schema = $v->string()->test('valid');
+        $this->assertTrue($schema->isValid('x'));
+        $this->assertFalse($schema->isValid(123));
+    }
+
+    public function testSizeofNull(): void
+    {
+        $v = new Validator();
+
+        $this->assertTrue($v->array()->sizeof(1)->isValid(null));
+
+        $schema = $v->array()->required('need array')->sizeof(1, 'too small');
+        $this->assertFalse($schema->isValid(null));
+        $this->assertEquals(['required' => 'need array'], $schema->getErrors());
+    }
+
+    public function testShapeMissingOptionalKeyHasNoErrors(): void
+    {
+        $v = new Validator();
+        $schema = $v->array()->shape(['age' => $v->number()], 'bad shape');
+
+        $this->assertTrue($schema->isValid([]));
+        $this->assertEquals([], $schema->getErrors());
+    }
+
+    public function testNameIsInsertedLiterally(): void
+    {
+        $v = new Validator();
+        $schema = $v->string('cost $0 \\0')->required('[{{name}}]');
+
+        $this->assertEquals(['required' => '[cost $0 \\0]'], $schema->validate(null)->getErrors());
+    }
+
+    public function testNumberAcceptsIntegersOnly(): void
+    {
+        $v = new Validator();
+
+        $this->assertFalse($v->number()->isValid(1.5));
+        $this->assertFalse($v->number()->isValid('1'));
+    }
+
+    public function testContainsNull(): void
+    {
+        $v = new Validator();
+
+        $this->assertFalse($v->string()->contains('x')->isValid(null));
+    }
 }
